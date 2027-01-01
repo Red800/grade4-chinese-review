@@ -18,11 +18,15 @@ for (let n = 1; n <= 8; n += 1) {
   assert.equal(u.id, `unit${n}`, `unit${n}.js id 错误`);
   assert.equal(u.number, n, `unit${n}.js number 错误`);
 
-  // 第 1 关：5 个显微镜易错字
+  // 第 1 关：5 个显微镜易错字 + 强制程序判题 verify 字段
   assert.equal(u.stage1Chars.length, 5, `unit${n} stage1Chars 应为 5 个字`);
   for (const ch of u.stage1Chars) {
     assert.ok(ch.char && ch.char.length === 1, `unit${n} 生字无效: ${ch.char}`);
     assert.ok(ch.pinyin && ch.word && ch.clue && ch.trapTitle && ch.trapDetail && ch.mnemonic, `unit${n} 字 ${ch.char} 缺字段`);
+    assert.ok(ch.verify && ch.verify.question && Array.isArray(ch.verify.options) && ch.verify.options.length >= 3, `unit${n} 字 ${ch.char} 缺少 verify 判题数据`);
+    assert.ok(ch.verify.options.includes(ch.verify.answer), `unit${n} 字 ${ch.char} verify.options 未包含答案`);
+    assert.ok(ch.verify.wrongHint, `unit${n} 字 ${ch.char} 缺少 verify.wrongHint`);
+    assert.equal(new Set(ch.verify.options).size, ch.verify.options.length, `unit${n} 字 ${ch.char} verify.options 存在重复项`);
   }
 
   // 第 2 关：4 道排雷题（2 spot_error + 2 fill_key）
@@ -48,9 +52,15 @@ for (let n = 1; n <= 8; n += 1) {
     }
   }
 
-  // 第 3 关
+  // 第 3 关（必须由程序出题判定）
   assert.ok(u.stage3SelfCheck.checkpoints.length >= 3, `unit${n} checkpoints 至少 3 条`);
   assert.ok(u.stage3SelfCheck.prompt && u.stage3SelfCheck.sampleSummary, `unit${n} stage3 缺字段`);
+  for (const cp of u.stage3SelfCheck.checkpoints) {
+    assert.ok(cp.quizPrompt && Array.isArray(cp.options) && cp.options.length >= 3, `unit${n} checkpoint ${cp.id} 缺少 quizPrompt/options`);
+    assert.ok(cp.options.includes(cp.answer), `unit${n} checkpoint ${cp.id} options 未包含答案`);
+    assert.ok(cp.wrongHint, `unit${n} checkpoint ${cp.id} 缺少 wrongHint`);
+    assert.equal(new Set(cp.options).size, cp.options.length, `unit${n} checkpoint ${cp.id} options 存在重复项`);
+  }
 
   // 第 4 关
   assert.equal(u.stage4Cases.length, 2, `unit${n} stage4Cases 应为 2 题`);
@@ -100,5 +110,11 @@ for (const f of ['index.html', ...Array.from({ length: 8 }, (_, i) => `unit${i +
   assert.ok(!html.includes('role="dialog"'), `${f} 不应手动设置 role="dialog"`);
 }
 
-console.log('✅ 全部 8 个单元（2026新版）数据结构、题量、正字与相对路径校验 100% 通过！');
+// 静态扫描 engine.js 确保彻底不含任何自评按钮文案
+const engineSrc = fs.readFileSync(path.join(rootDir, 'js', 'engine.js'), 'utf8');
+for (const bannedBtn of ['一笔不差，写全啦', '抓到缺漏', '我讲到了', '漏了这一条']) {
+  assert.ok(!engineSrc.includes(bannedBtn), `engine.js 仍残留自评按钮文案: ${bannedBtn}`);
+}
+
+console.log('✅ 全部 8 个单元（2026新版）零自评程序判题、正字与相对路径校验 100% 通过！');
 console.log(`统计：${units.length} 单元 | ${units.length * 5} 显微镜易错字 | ${units.length * 4} 古诗文/积累排雷题 | ${units.length * 2} 综合抓漏破案题 | ${units.length * 3} 活力微休 | ${units.length * 3} 家长抽查快问`);

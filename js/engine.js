@@ -1,4 +1,5 @@
-// 「金笔小侦探·抓漏事务所」统一 4 关互动引擎（适配 2026 新版人教统编版四上语文）
+// 「金笔小侦探·抓漏事务所」统一 4 关互动引擎（2026新版人教统编版四上语文）
+// 100% 程序自动判对错 + 答错立即强制引导改错更正（零自评按钮，杜绝敷衍瞎点！）
 
 import {
   getUnitProgress,
@@ -7,21 +8,14 @@ import {
   recordMissedPoint,
   resetUnitProgress,
 } from './storage.js';
-import {
-  playTap,
-  playSuccess,
-  playHint,
-  playBadge,
-  toggleMute,
-  isMuted,
-} from './sound.js';
-import { createPencilPad } from './pencil-canvas.js?v=2';
+import { playTap, playSuccess, playHint, playBadge, toggleMute, isMuted } from './sound.js';
+import { createPencilPad } from './pencil-canvas.js?v=3';
 import { createVoiceRecorder } from './voice-recorder.js';
 
 const STAGE_META = [
   { id: 1, short: '① 显微镜', title: '第 1 关：缺笔画显微镜' },
   { id: 2, short: '② 排雷战', title: '第 2 关：古诗文 / 积累排雷' },
-  { id: 3, short: '③ 口述关', title: '第 3 关：语文要素骨架自述' },
+  { id: 3, short: '③ 口述关', title: '第 3 关：语文要素核查' },
   { id: 4, short: '④ 破案关', title: '第 4 关：防敷衍综合破案' },
 ];
 
@@ -34,9 +28,32 @@ function escapeHtml(str) {
     .replaceAll("'", '&#39;');
 }
 
+function hashSeed(str) {
+  let h = 2166136261;
+  const s = String(str || '');
+  for (let i = 0; i < s.length; i += 1) {
+    h ^= s.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  return h >>> 0;
+}
+
+function shuffleOptions(options, seedStr) {
+  const arr = [...options];
+  let seed = hashSeed(seedStr);
+  for (let i = arr.length - 1; i > 0; i -= 1) {
+    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+    const j = seed % (i + 1);
+    [arr[i], arr[j]] = [arr[j], arr[i]];
+  }
+  if (arr.length > 1 && arr[0] === options[0]) {
+    [arr[0], arr[1]] = [arr[1], arr[0]];
+  }
+  return arr;
+}
+
 function shuffleWithIndex(items) {
   const arr = items.map((text, origIndex) => ({ text, origIndex }));
-  // 确定性微打乱，避免每次刷新顺序完全一样且绝不等于原序
   for (let i = arr.length - 1; i > 0; i -= 1) {
     const j = (i * 7 + 3) % (i + 1);
     [arr[i], arr[j]] = [arr[j], arr[i]];
@@ -89,11 +106,10 @@ export function initUnitApp(unitData) {
       </section>
 
       <nav class="stage-nav" aria-label="闯关进度导航" id="stage-nav"></nav>
-
       <section id="stage-host" aria-live="polite"></section>
     </main>
 
-    <!-- 45秒活力充电站原生弹窗（无 role="dialog" 或 aria-modal） -->
+    <!-- 45秒活力充电站原生弹窗 -->
     <dialog id="break-dialog" aria-labelledby="break-dialog-title">
       <div class="dialog-body text-center">
         <div class="pill gold">⚡ 闯关微休时间</div>
@@ -149,9 +165,7 @@ export function initUnitApp(unitData) {
     toastEl.textContent = msg;
     toastEl.classList.add('show');
     if (toastTimer) clearTimeout(toastTimer);
-    toastTimer = setTimeout(() => {
-      toastEl.classList.remove('show');
-    }, 2400);
+    toastTimer = setTimeout(() => toastEl.classList.remove('show'), 2400);
   }
 
   function updateMuteUI() {
@@ -160,9 +174,7 @@ export function initUnitApp(unitData) {
     muteBtn.setAttribute('aria-pressed', muted ? 'true' : 'false');
   }
 
-  function refreshProgress() {
-    progress = getUnitProgress(unitId);
-  }
+  function refreshProgress() { progress = getUnitProgress(unitId); }
 
   function isStageUnlocked(stageNum) {
     if (stageNum === 1) return true;
@@ -215,15 +227,14 @@ export function initUnitApp(unitData) {
     });
   }
 
-  // ===== 45秒活力充电站 =====
   let breakInterval = null;
-
   function openBreakDialog(breakIndex, nextStage) {
     const info = unitData.microBreaks[breakIndex] || unitData.microBreaks[0];
     root.querySelector('#break-dialog-title').textContent = info.title;
     root.querySelector('#break-emoji').textContent = info.emoji;
     root.querySelector('#break-action').textContent = info.actionText;
     root.querySelector('#break-eye').textContent = `护眼贴士：${info.eyeTip}`;
+    root.querySelector('#break-continue-btn').textContent = '精力满满，进入下一关 →';
 
     const countdownEl = root.querySelector('#break-countdown');
     const ring = root.querySelector('#break-ring-progress');
@@ -244,16 +255,12 @@ export function initUnitApp(unitData) {
         root.querySelector('#break-continue-btn').textContent = '🎉 充电完成！立刻出发 →';
       } else {
         countdownEl.textContent = String(remaining);
-        const fraction = 1 - remaining / 45;
-        ring.style.strokeDashoffset = String(circumference * fraction);
+        ring.style.strokeDashoffset = String(circumference * (1 - remaining / 45));
       }
     }, 1000);
 
     const onClose = () => {
-      if (breakInterval) {
-        clearInterval(breakInterval);
-        breakInterval = null;
-      }
+      if (breakInterval) { clearInterval(breakInterval); breakInterval = null; }
       breakDialog.returnValue = '';
       breakDialog.removeEventListener('close', onClose);
       goToStage(nextStage);
@@ -262,7 +269,6 @@ export function initUnitApp(unitData) {
     breakDialog.showModal();
   }
 
-  // ===== 家长 1 分钟抽查卡 =====
   function openParentDialog() {
     refreshProgress();
     const content = root.querySelector('#parent-dialog-content');
@@ -275,11 +281,11 @@ export function initUnitApp(unitData) {
             <strong>「${escapeHtml(c.char)}」</strong>（${escapeHtml(c.word)}）— ${escapeHtml(c.trap)}
           </div>
         `).join('')
-      : '<div class="soft-panel success mt-sm">太棒啦！目前没有标记缺笔画或错偏旁的字。</div>';
+      : '<div class="soft-panel success mt-sm">太棒啦！程序判题未记录到易错字错误。</div>';
 
     const pointHtml = missedPoints.length > 0
       ? `<ul class="mt-sm mb-0" style="padding-left:1.2rem;">${missedPoints.map((p) => `<li>${escapeHtml(p)}</li>`).join('')}</ul>`
-      : '<div class="soft-panel success mt-sm">太棒啦！口述与综合题里没有遗漏的得分点。</div>';
+      : '<div class="soft-panel success mt-sm">太棒啦！排雷、口述核查与破案全部一次过！</div>';
 
     const qaHtml = unitData.parentCheck.map((item, idx) => `
       <details class="qa-item">
@@ -290,12 +296,10 @@ export function initUnitApp(unitData) {
     `).join('');
 
     content.innerHTML = `
-      <p class="text-sm text-muted mb-0">
-        下面是孩子在本单元自己标出的“容易缺胳膊少腿”处，请家长用 1 分钟口头抽查验收：
-      </p>
-      <h2 style="font-size:1.05rem;color:var(--brand);margin:1rem 0 0.25rem;">✏️ 本次抓到的易错字（${missedChars.length}）</h2>
+      <p class="text-sm text-muted mb-0">以下是<strong>程序自动判定并记录</strong>的错字与漏点，请家长用 1 分钟口头复查验收：</p>
+      <h2 style="font-size:1.05rem;color:var(--brand);margin:1rem 0 0.25rem;">✏️ 程序抓到的易错字（${missedChars.length}）</h2>
       ${charHtml}
-      <h2 style="font-size:1.05rem;color:var(--brand);margin:1rem 0 0.25rem;">🧩 本次漏掉的知识点（${missedPoints.length}）</h2>
+      <h2 style="font-size:1.05rem;color:var(--brand);margin:1rem 0 0.25rem;">🧩 程序抓到的知识漏点（${missedPoints.length}）</h2>
       ${pointHtml}
       <h2 style="font-size:1.05rem;color:var(--brand);margin:1rem 0 0.5rem;">🗣️ 3 道 1 分钟口头抓漏快问（点开看答案）</h2>
       ${qaHtml}
@@ -305,9 +309,7 @@ export function initUnitApp(unitData) {
       </div>
     `;
 
-    content.querySelector('#btn-close-parent').addEventListener('click', () => {
-      parentDialog.close();
-    });
+    content.querySelector('#btn-close-parent').addEventListener('click', () => parentDialog.close());
 
     let confirmReset = false;
     const resetBtn = content.querySelector('#btn-reset-unit');
@@ -334,7 +336,6 @@ export function initUnitApp(unitData) {
     parentDialog.showModal();
   }
 
-  // ===== 切换关卡 =====
   function goToStage(stageNum) {
     activeCleanup();
     activeCleanup = () => {};
@@ -349,25 +350,28 @@ export function initUnitApp(unitData) {
     else renderVictory();
   }
 
-  // ===== 第 1 关：缺笔画显微镜（Apple Pencil 盲写 + 照妖镜 + 红笔描红） =====
+  // ===== 第 1 关：缺笔画显微镜（100% 程序判题 + 错即强制开启红影描红 + 改选正确双条件解锁） =====
   function renderStage1() {
     const chars = unitData.stage1Chars;
     let idx = Math.min(Math.max(0, progress.stageState.charIndex || 0), chars.length - 1);
     let results = { ...(progress.stageState.charResults || {}) };
     let pad = null;
-    let subPhase = 'write'; // 'write' | 'compare' | 'rewrite'
 
     function renderCurrentChar() {
-      if (pad) {
-        pad.destroy();
-        pad = null;
-      }
-      subPhase = 'write';
+      if (pad) { pad.destroy(); pad = null; }
       const item = chars[idx];
+      const v = item.verify;
+      const shuffledOpts = shuffleOptions(v.options, `${unitId}-${item.char}`);
+
+      let draftValid = false;
+      let madeMistake = false;
+      let answerSolved = false;
+      let redRewriteValid = false;
+
       const dots = chars.map((c, i) => {
         const res = results[c.char];
         const cls = i === idx ? 'current' : res === 'passed' ? 'passed' : res === 'missed' ? 'missed' : '';
-        const label = res === 'passed' ? `${c.char} ✓` : res === 'missed' ? `${c.char} !` : `字${i + 1}`;
+        const label = res === 'passed' ? `${c.char} ✓` : res === 'missed' ? `${c.char} 改` : `字${i + 1}`;
         return `<span class="char-dot ${cls}">${escapeHtml(label)}</span>`;
       }).join('');
 
@@ -376,7 +380,7 @@ export function initUnitApp(unitData) {
           <div class="stage-header">
             <div>
               <h2>🔬 第 1 关：缺笔画显微镜</h2>
-              <p class="text-sm text-muted mb-0">先盲写 → 再开“照妖镜”抓漏 → 有缺漏就用红笔描红重练 1 遍！</p>
+              <p class="text-sm text-muted mb-0">先盲写 → 再由<strong>程序批改易错结构</strong>；答错立刻亮出红影并强制红笔描红 + 改选正确！</p>
             </div>
             <span class="pill gold">约 3~4 分钟 · 第 ${idx + 1} / ${chars.length} 字</span>
           </div>
@@ -393,13 +397,28 @@ export function initUnitApp(unitData) {
                 <p class="clue-word">${escapeHtml(item.word.replaceAll(item.char, '（　）'))}</p>
                 <p class="text-muted">${escapeHtml(item.clue.replaceAll(item.char, '（　）'))}</p>
 
-                <div class="mt-md" id="s1-action-area">
-                  <button type="button" class="btn btn-gold btn-lg btn-block" id="btn-mirror" disabled>
-                    🔍 写完后开启“照妖镜”核对
-                  </button>
-                  <p class="text-sm text-muted mt-sm mb-0" id="s1-stroke-tip">
-                    提示：请先在左边田字格认真写出这个字（至少 2 笔且笔迹完整），照妖镜才会解锁。
-                  </p>
+                <div class="soft-panel info mt-md" id="s1-quiz-wrap">
+                  <div class="row-wrap" style="justify-content:space-between;">
+                    <span class="pill brand">🤖 程序自动批改</span>
+                    <span class="text-sm text-muted" id="s1-stroke-tip">请先在左边田字格盲写（至少 2 笔）</span>
+                  </div>
+                  <p style="font-weight:700;margin:0.5rem 0 0;">${escapeHtml(v.question)}</p>
+                  <div class="option-grid" id="s1-options" style="grid-template-columns:1fr;">
+                    ${shuffledOpts.map((opt) => `
+                      <button type="button" class="option-btn" data-opt="${escapeHtml(opt)}" disabled style="justify-content:flex-start;">
+                        <span>${escapeHtml(opt)}</span>
+                      </button>
+                    `).join('')}
+                  </div>
+                </div>
+
+                <div class="soft-panel warn mt-md" id="s1-correct-guide" hidden>
+                  <p style="font-weight:700;color:var(--danger);margin:0 0 0.35rem;">🚨 程序判定有误 · 立即改错更正！</p>
+                  <p class="text-sm mb-0" id="s1-wrong-hint"></p>
+                  <div class="row-wrap mt-sm">
+                    <span class="pill danger" id="badge-rewrite">① 红笔照影描红 1 遍：未完成</span>
+                    <span class="pill danger" id="badge-reanswer">② 改选正确答案：未完成</span>
+                  </div>
                 </div>
 
                 <div class="trap-card" id="s1-trap-card" hidden>
@@ -414,26 +433,11 @@ export function initUnitApp(unitData) {
                   </div>
                 </div>
 
-                <div class="mt-md stack" id="s1-check-area" hidden>
-                  <p style="font-weight:700;margin:0;color:var(--brand);">
-                    对照左边红影范字，诚实自检你的字有没有“缺胳膊少腿”？
-                  </p>
-                  <div class="row-wrap">
-                    <button type="button" class="btn btn-success" id="btn-char-ok" style="flex:1 1 160px;">
-                      ✅ 一笔不差，写全啦！
-                    </button>
-                    <button type="button" class="btn btn-danger" id="btn-char-miss" style="flex:1 1 160px;">
-                      🔴 抓到缺漏！红笔描红重练
-                    </button>
-                  </div>
-                </div>
+                <div class="soft-panel success mt-md" id="s1-pass-msg" hidden></div>
 
-                <div class="soft-panel warn mt-md" id="s1-rewrite-area" hidden>
-                  <p style="font-weight:700;margin:0 0 0.45rem;color:var(--danger);">
-                    已切换到朱红纠错笔！请照着田字格里的范字红影，一笔一画重新完整描一遍：
-                  </p>
-                  <button type="button" class="btn btn-success btn-block" id="btn-rewrite-done" disabled>
-                    ✅ 补漏重写完成，继续下一字
+                <div class="mt-md" id="s1-next-wrap" hidden>
+                  <button type="button" class="btn btn-success btn-lg btn-block" id="s1-next-btn">
+                    ${idx >= chars.length - 1 ? '✅ 本关全部通过，进入活力充电站 →' : '✅ 答对了，继续下一字 →'}
                   </button>
                 </div>
               </div>
@@ -442,12 +446,36 @@ export function initUnitApp(unitData) {
         </article>
       `;
 
-      const mirrorBtn = stageHost.querySelector('#btn-mirror');
       const strokeTip = stageHost.querySelector('#s1-stroke-tip');
+      const optBtns = Array.from(stageHost.querySelectorAll('#s1-options .option-btn'));
+      const correctGuide = stageHost.querySelector('#s1-correct-guide');
+      const wrongHintEl = stageHost.querySelector('#s1-wrong-hint');
+      const badgeRewrite = stageHost.querySelector('#badge-rewrite');
+      const badgeReanswer = stageHost.querySelector('#badge-reanswer');
       const trapCard = stageHost.querySelector('#s1-trap-card');
-      const checkArea = stageHost.querySelector('#s1-check-area');
-      const rewriteArea = stageHost.querySelector('#s1-rewrite-area');
-      const rewriteDoneBtn = stageHost.querySelector('#btn-rewrite-done');
+      const passMsg = stageHost.querySelector('#s1-pass-msg');
+      const nextWrap = stageHost.querySelector('#s1-next-wrap');
+      const nextBtn = stageHost.querySelector('#s1-next-btn');
+
+      function updateUnlockState() {
+        if (madeMistake) {
+          badgeRewrite.className = `pill ${redRewriteValid ? 'success' : 'danger'}`;
+          badgeRewrite.textContent = redRewriteValid ? '① 红笔照影描红 1 遍：✅ 已完成' : '① 红笔照影描红 1 遍：未完成';
+          badgeReanswer.className = `pill ${answerSolved ? 'success' : 'danger'}`;
+          badgeReanswer.textContent = answerSolved ? '② 改选正确答案：✅ 已更正' : '② 改选正确答案：未完成';
+        }
+        const canAdvance = answerSolved && (!madeMistake || redRewriteValid);
+        nextWrap.hidden = !canAdvance;
+        if (canAdvance) {
+          passMsg.hidden = false;
+          passMsg.textContent = madeMistake
+            ? `🎯 改错更正完成！已用红笔把「${item.char}」描全并选对正确答案～`
+            : `✅ 程序批改正确！请再对照左边红影确认你的「${item.char}」一笔不差。`;
+          nextBtn.textContent = idx >= chars.length - 1
+            ? (madeMistake ? '✅ 更正通关！进入活力充电站 →' : '✅ 本关全部通过，进入活力充电站 →')
+            : (madeMistake ? '✅ 已更正，继续下一字 →' : '✅ 答对了，继续下一字 →');
+        }
+      }
 
       pad = createPencilPad(stageHost.querySelector('#pad-host'), {
         mode: 'tianzige',
@@ -456,35 +484,69 @@ export function initUnitApp(unitData) {
         minLength: 140,
         minStrokes: 2,
         onMetricsChange(metrics) {
-          if (subPhase === 'write') {
-            mirrorBtn.disabled = !metrics.isValid;
-            strokeTip.textContent = metrics.isValid
-              ? '✨ 检测到完整笔迹！快点“照妖镜”抓漏吧！'
-              : `提示：请先在左边田字格认真写出这个字（当前已写 ${metrics.strokeCount} 笔）。`;
-          } else if (subPhase === 'rewrite') {
-            rewriteDoneBtn.disabled = !metrics.isValid;
+          if (!madeMistake && !answerSolved) {
+            draftValid = metrics.isValid;
+            optBtns.forEach((btn) => { btn.disabled = !draftValid; });
+            strokeTip.textContent = draftValid
+              ? '✨ 笔迹完整！请回答下方程序检验题'
+              : `请先在左边田字格盲写（当前已写 ${metrics.strokeCount} 笔）`;
+          } else if (madeMistake) {
+            redRewriteValid = metrics.isValid;
+            updateUnlockState();
           }
         },
       });
 
-      mirrorBtn.addEventListener('click', () => {
-        subPhase = 'compare';
-        playTap();
-        pad.setGhostVisible(true);
-        trapCard.hidden = false;
-        checkArea.hidden = false;
-        mirrorBtn.hidden = true;
-        strokeTip.hidden = true;
+      optBtns.forEach((btn) => {
+        btn.addEventListener('click', () => {
+          if (answerSolved) return;
+          const val = btn.dataset.opt;
+          if (val === v.answer) {
+            answerSolved = true;
+            playSuccess();
+            btn.classList.add('correct');
+            optBtns.forEach((b) => { b.disabled = true; });
+            pad.setGhostVisible(true);
+            trapCard.hidden = false;
+            strokeTip.textContent = '✅ 程序已判对';
+            if (madeMistake && !redRewriteValid) {
+              showToast(`选对啦！别忘了在左侧照着红影把「${item.char}」描完 1 遍！`);
+            }
+            updateUnlockState();
+          } else {
+            playHint();
+            btn.classList.add('incorrect');
+            btn.disabled = true;
+            if (!madeMistake) {
+              madeMistake = true;
+              redRewriteValid = false;
+              recordMissedChar(unitId, {
+                char: item.char,
+                word: item.word,
+                trap: item.trapTitle,
+              });
+              refreshProgress();
+              pad.setColor('#C93B2B');
+              pad.clear();
+              pad.setGhostVisible(true);
+              showToast(`答错啦！已亮出红影并切朱红笔，快描红更正「${item.char}」！`);
+            } else {
+              showToast('还是不对哦，对照口诀再改选一次！');
+            }
+            correctGuide.hidden = false;
+            wrongHintEl.textContent = v.wrongHint;
+            trapCard.hidden = false;
+            strokeTip.textContent = '⚠️ 请完成红笔描红并改选正确';
+            updateUnlockState();
+          }
+        });
       });
 
-      function advanceChar(status) {
-        results[item.char] = status;
+      nextBtn.addEventListener('click', () => {
+        results[item.char] = madeMistake ? 'missed' : 'passed';
         const isLast = idx >= chars.length - 1;
         progress = saveUnitProgress(unitId, {
-          stageState: {
-            charIndex: isLast ? 0 : idx + 1,
-            charResults: results,
-          },
+          stageState: { charIndex: isLast ? 0 : idx + 1, charResults: results },
         });
         if (!isLast) {
           playSuccess();
@@ -496,47 +558,17 @@ export function initUnitApp(unitData) {
           showToast('第 1 关通关！去充会儿电吧～');
           openBreakDialog(0, 2);
         }
-      }
-
-      stageHost.querySelector('#btn-char-ok').addEventListener('click', () => {
-        advanceChar('passed');
-      });
-
-      stageHost.querySelector('#btn-char-miss').addEventListener('click', () => {
-        playHint();
-        recordMissedChar(unitId, {
-          char: item.char,
-          word: item.word,
-          trap: item.trapTitle,
-        });
-        refreshProgress();
-        subPhase = 'rewrite';
-        checkArea.hidden = true;
-        rewriteArea.hidden = false;
-        pad.setColor('#C93B2B');
-        pad.clear();
-        pad.setGhostVisible(true);
-        showToast(`已记入家长抽查卡，快用红笔把「${item.char}」描全！`);
-      });
-
-      rewriteDoneBtn.addEventListener('click', () => {
-        advanceChar('missed');
       });
     }
 
     renderCurrentChar();
-    activeCleanup = () => {
-      if (pad) {
-        pad.destroy();
-        pad = null;
-      }
-    };
+    activeCleanup = () => { if (pad) { pad.destroy(); pad = null; } };
   }
 
-  // ===== 第 2 关：古诗文 / 日积月累排雷 =====
+  // ===== 第 2 关：古诗文 / 日积月累排雷（100% 程序判对错） =====
   function renderStage2() {
     const items = unitData.stage2Items;
-    let doneSet = new Set(progress.stageState.s2Done || []);
+    const doneSet = new Set(progress.stageState.s2Done || []);
     let idx = Math.min(Math.max(0, progress.stageState.s2Index || 0), items.length - 1);
 
     function renderItem() {
@@ -549,6 +581,7 @@ export function initUnitApp(unitData) {
       if (item.type === 'spot_error') {
         const chars = Array.from(item.flawedText);
         const punctRegex = /[，。？！、；：“”‘’（）《》·—…\s]/;
+        const fixOpts = shuffleOptions(item.fixOptions, `${unitId}-s2-fix-${idx}`);
         let found = false;
         let chosenFix = false;
 
@@ -557,13 +590,12 @@ export function initUnitApp(unitData) {
             <div class="stage-header">
               <div>
                 <h2>💣 第 2 关：古诗文 / 积累排雷</h2>
-                <p class="text-sm text-muted mb-0">题型：火眼金睛抓错字 — 句子里藏了 1 个“卧底错别字”，点出来！</p>
+                <p class="text-sm text-muted mb-0">题型：火眼金睛抓错字 — 揪出卧底错字并立即改对，程序判对才过关！</p>
               </div>
               <span class="pill gold">约 3~4 分钟 · 第 ${idx + 1} / ${items.length} 题</span>
             </div>
 
             <div class="char-progress-dots">${dots}</div>
-
             <span class="pill brand">📍 ${escapeHtml(item.source)}</span>
             <p class="text-sm text-muted mt-sm">${escapeHtml(item.instruction || '仔细逐字检查，用手指或 Apple Pencil 点出那个写错的字：')}</p>
 
@@ -576,9 +608,9 @@ export function initUnitApp(unitData) {
             <div class="soft-panel info" id="s2-feedback" hidden></div>
 
             <div id="s2-fix-area" class="mt-md" hidden>
-              <p style="font-weight:700;margin:0;color:var(--brand);">抓到卧底「<span style="color:var(--danger);">${escapeHtml(item.wrongChar)}</span>」啦！请选出正确的字替换它：</p>
+              <p style="font-weight:700;margin:0;color:var(--brand);">抓到卧底「<span style="color:var(--danger);">${escapeHtml(item.wrongChar)}</span>」啦！请立即选出正确的字替换它：</p>
               <div class="option-grid" id="s2-fix-options">
-                ${item.fixOptions.map((opt) => `<button type="button" class="option-btn" data-opt="${escapeHtml(opt)}" style="justify-content:center;font-family:var(--font-kai);font-size:1.5rem;">${escapeHtml(opt)}</button>`).join('')}
+                ${fixOpts.map((opt) => `<button type="button" class="option-btn" data-opt="${escapeHtml(opt)}" style="justify-content:center;font-family:var(--font-kai);font-size:1.5rem;">${escapeHtml(opt)}</button>`).join('')}
               </div>
             </div>
 
@@ -602,7 +634,6 @@ export function initUnitApp(unitData) {
             const isCorrectTarget = typeof item.wrongIndex === 'number'
               ? pickedIdx === item.wrongIndex
               : pickedChar === item.wrongChar;
-
             if (isCorrectTarget) {
               found = true;
               playSuccess();
@@ -612,6 +643,7 @@ export function initUnitApp(unitData) {
             } else {
               playHint();
               btn.classList.add('wrong-pick');
+              recordMissedPoint(unitId, `${item.source}：误点「${pickedChar}」`);
               feedback.hidden = false;
               feedback.className = 'soft-panel warn';
               feedback.innerHTML = `「${escapeHtml(pickedChar)}」没有错哦～再放慢速度，逐字盯仔细！`;
@@ -627,14 +659,13 @@ export function initUnitApp(unitData) {
               chosenFix = true;
               playSuccess();
               optBtn.classList.add('correct');
+              stageHost.querySelectorAll('#s2-fix-options .option-btn').forEach((b) => { b.disabled = true; });
               feedback.hidden = false;
               feedback.className = 'soft-panel success';
-              feedback.innerHTML = `<strong>🎯 漂亮！</strong>${escapeHtml(item.explanation)}`;
+              feedback.innerHTML = `<strong>🎯 程序判对！</strong>${escapeHtml(item.explanation)}`;
               nextWrap.hidden = false;
               doneSet.add(idx);
-              progress = saveUnitProgress(unitId, {
-                stageState: { s2Done: Array.from(doneSet), s2Index: idx },
-              });
+              progress = saveUnitProgress(unitId, { stageState: { s2Done: Array.from(doneSet), s2Index: idx } });
             } else {
               playHint();
               optBtn.classList.add('incorrect');
@@ -642,7 +673,7 @@ export function initUnitApp(unitData) {
               recordMissedPoint(unitId, `${item.source}：易混「${item.wrongChar} / ${item.rightChar}」`);
               feedback.hidden = false;
               feedback.className = 'soft-panel warn';
-              feedback.innerHTML = `再仔细看看偏旁和意思哦～这不是「${escapeHtml(val)}」。`;
+              feedback.innerHTML = `🚨 改错不对哦！不是「${escapeHtml(val)}」，想想偏旁和意思立即重选！`;
             }
           });
         });
@@ -660,8 +691,8 @@ export function initUnitApp(unitData) {
           }
         });
       } else {
-        // fill_key 精准填空
         const parts = item.template.split('____');
+        const fillOpts = shuffleOptions(item.options, `${unitId}-s2-fill-${idx}`);
         let solved = false;
 
         stageHost.innerHTML = `
@@ -669,13 +700,12 @@ export function initUnitApp(unitData) {
             <div class="stage-header">
               <div>
                 <h2>💣 第 2 关：古诗文 / 积累排雷</h2>
-                <p class="text-sm text-muted mb-0">题型：高频易错关键字精准填空 — 别选同音替身！</p>
+                <p class="text-sm text-muted mb-0">题型：高频易错关键字精准填空 — 程序判对才解锁下一题！</p>
               </div>
               <span class="pill gold">约 3~4 分钟 · 第 ${idx + 1} / ${items.length} 题</span>
             </div>
 
             <div class="char-progress-dots">${dots}</div>
-
             <span class="pill brand">📍 ${escapeHtml(item.source)}</span>
             <div class="sentence-box mt-sm">
               ${escapeHtml(parts[0])}<span class="blank-slot" id="s2-blank">？</span>${escapeHtml(parts[1] || '')}
@@ -683,11 +713,10 @@ export function initUnitApp(unitData) {
             ${item.hint ? `<p class="text-sm text-muted"><strong>线索：</strong>${escapeHtml(item.hint)}</p>` : ''}
 
             <div class="option-grid" id="s2-fill-options">
-              ${item.options.map((opt) => `<button type="button" class="option-btn" data-opt="${escapeHtml(opt)}" style="justify-content:center;font-family:var(--font-kai);font-size:1.3rem;">${escapeHtml(opt)}</button>`).join('')}
+              ${fillOpts.map((opt) => `<button type="button" class="option-btn" data-opt="${escapeHtml(opt)}" style="justify-content:center;font-family:var(--font-kai);font-size:1.3rem;">${escapeHtml(opt)}</button>`).join('')}
             </div>
 
             <div class="soft-panel info mt-md" id="s2-feedback" hidden></div>
-
             <div class="mt-lg" id="s2-next-wrap" hidden>
               <button type="button" class="btn btn-success btn-lg btn-block" id="s2-next-btn">
                 ${idx >= items.length - 1 ? '✅ 排雷完成，进入活力充电站 →' : '✅ 答对了，下一题 →'}
@@ -708,16 +737,15 @@ export function initUnitApp(unitData) {
               solved = true;
               playSuccess();
               btn.classList.add('correct');
+              stageHost.querySelectorAll('#s2-fill-options .option-btn').forEach((b) => { b.disabled = true; });
               blankEl.textContent = val;
               blankEl.classList.add('correct');
               feedback.hidden = false;
               feedback.className = 'soft-panel success mt-md';
-              feedback.innerHTML = `<strong>🎯 精准命中！</strong>${escapeHtml(item.explanation)}`;
+              feedback.innerHTML = `<strong>🎯 程序判对！</strong>${escapeHtml(item.explanation)}`;
               nextWrap.hidden = false;
               doneSet.add(idx);
-              progress = saveUnitProgress(unitId, {
-                stageState: { s2Done: Array.from(doneSet), s2Index: idx },
-              });
+              progress = saveUnitProgress(unitId, { stageState: { s2Done: Array.from(doneSet), s2Index: idx } });
             } else {
               playHint();
               btn.classList.add('incorrect');
@@ -725,7 +753,7 @@ export function initUnitApp(unitData) {
               recordMissedPoint(unitId, `${item.source}：易错填空「${item.answer}」`);
               feedback.hidden = false;
               feedback.className = 'soft-panel warn mt-md';
-              feedback.innerHTML = `差点掉坑里啦！「${escapeHtml(val)}」不对，想想字义再选一次～`;
+              feedback.innerHTML = `🚨 差点掉坑里啦！「${escapeHtml(val)}」不对，想想字义立刻重选！`;
             }
           });
         });
@@ -748,12 +776,11 @@ export function initUnitApp(unitData) {
     renderItem();
   }
 
-  // ===== 第 3 关：语文要素骨架自述（录音 + 草稿板 + 逐条亮灯查漏） =====
+  // ===== 第 3 关：语文要素口述核查（录音 + 100% 程序逐条出题检验，零自评！） =====
   function renderStage3() {
     const sc = unitData.stage3SelfCheck;
     let recorded = Boolean(progress.stageState.s3Recorded);
-    let checks = { ...(progress.stageState.s3Checks || {}) };
-    let patched = new Set(progress.stageState.s3Patched || []);
+    const passedIds = new Set(Array.isArray(progress.stageState.s3Passed) ? progress.stageState.s3Passed : []);
     let scratchPad = null;
     let recorder = null;
 
@@ -761,8 +788,8 @@ export function initUnitApp(unitData) {
       <article class="card">
         <div class="stage-header">
           <div>
-            <h2>🎙️ 第 3 关：语文要素骨架自述</h2>
-            <p class="text-sm text-muted mb-0">不许只用眼睛扫！先开口说满 5 秒，再逐条核对有没有漏掉核心得分点。</p>
+            <h2>🎙️ 第 3 关：语文要素核查</h2>
+            <p class="text-sm text-muted mb-0">先开口说满 5 秒，再由<strong>程序逐条出题检验</strong>你的核心要点，答错立即纠偏重选！</p>
           </div>
           <span class="pill gold">约 4 分钟</span>
         </div>
@@ -782,20 +809,18 @@ export function initUnitApp(unitData) {
 
         <section class="mt-lg" id="s3-checklist-wrap" ${recorded ? '' : 'hidden'}>
           <div class="row-wrap" style="justify-content:space-between;">
-            <h3 style="font-size:1.1rem;color:var(--brand);margin:0;">💡 逐条亮灯查漏（回放录音，诚实勾选）</h3>
-            <span class="pill" id="s3-progress-pill">0 / ${sc.checkpoints.length} 已亮灯</span>
+            <h3 style="font-size:1.1rem;color:var(--brand);margin:0;">🤖 程序逐条核查核心得分点</h3>
+            <span class="pill" id="s3-progress-pill">0 / ${sc.checkpoints.length} 经程序判对</span>
           </div>
-          <p class="text-sm text-muted mt-sm mb-0">漏掉的要点不要紧，点“漏了这一条”，再把缺失的关键词积木补上并补说一遍，才算真记住！</p>
+          <p class="text-sm text-muted mt-sm mb-0">不靠自己打勾！请完成每条小测验，程序判对才亮绿灯；选错请立刻看红色纠错提示更正并大声复述一遍。</p>
           <div class="checkpoint-list" id="s3-list"></div>
-
           <div class="soft-panel success mt-md" id="s3-summary-box" hidden>
-            <p style="font-weight:700;margin:0 0 0.35rem;">🎉 全部得分点都亮灯啦！参考完整骨架：</p>
+            <p style="font-weight:700;margin:0 0 0.35rem;">🎉 全部得分点经程序核查通过！参考完整骨架：</p>
             <p class="mb-0">${escapeHtml(sc.sampleSummary)}</p>
           </div>
-
           <div class="mt-lg">
             <button type="button" class="btn btn-success btn-lg btn-block" id="s3-finish-btn" disabled>
-              ✅ 完成自述查漏，进入活力充电站 →
+              ✅ 全部核查通过，进入活力充电站 →
             </button>
           </div>
         </section>
@@ -815,14 +840,16 @@ export function initUnitApp(unitData) {
     const summaryBox = stageHost.querySelector('#s3-summary-box');
     const finishBtn = stageHost.querySelector('#s3-finish-btn');
 
+    const wrongState = {};
+    const shuffledMap = {};
+    sc.checkpoints.forEach((cp) => {
+      shuffledMap[cp.id] = shuffleOptions(cp.options, `${unitId}-s3-${cp.id}`);
+      wrongState[cp.id] = new Set();
+    });
+
     function updateCompletionUI() {
-      let cleared = 0;
-      sc.checkpoints.forEach((cp) => {
-        if (checks[cp.id] === 'hit' || (checks[cp.id] === 'miss' && patched.has(cp.id))) {
-          cleared += 1;
-        }
-      });
-      pillEl.textContent = `${cleared} / ${sc.checkpoints.length} 已亮灯`;
+      const cleared = sc.checkpoints.filter((cp) => passedIds.has(cp.id)).length;
+      pillEl.textContent = `${cleared} / ${sc.checkpoints.length} 经程序判对`;
       const allCleared = cleared === sc.checkpoints.length;
       summaryBox.hidden = !allCleared;
       finishBtn.disabled = !allCleared;
@@ -830,63 +857,57 @@ export function initUnitApp(unitData) {
 
     function renderCheckpoints() {
       listEl.innerHTML = sc.checkpoints.map((cp, i) => {
-        const status = checks[cp.id];
-        const isPatched = patched.has(cp.id);
-        const cls = status === 'hit' || isPatched ? 'hit' : status === 'miss' ? 'miss' : '';
+        const isPassed = passedIds.has(cp.id);
+        const wrongs = wrongState[cp.id];
+        const hasWrong = wrongs.size > 0;
+        const cls = isPassed ? 'hit' : hasWrong ? 'miss' : '';
         return `
-          <div class="checkpoint-item ${cls}" data-cp="${escapeHtml(cp.id)}">
+          <div class="checkpoint-item ${cls}">
             <div class="row-wrap" style="justify-content:space-between;">
-              <strong>得分点 ${i + 1}：${escapeHtml(cp.label)}</strong>
-              <span class="pill ${status === 'hit' || isPatched ? 'success' : status === 'miss' ? 'danger' : ''}">
-                ${status === 'hit' ? '✅ 讲到了' : isPatched ? '✅ 已补漏' : status === 'miss' ? '⚠️ 待补漏' : '待核对'}
+              <strong>核查 ${i + 1}：${escapeHtml(cp.label)}</strong>
+              <span class="pill ${isPassed ? 'success' : hasWrong ? 'danger' : ''}">
+                ${isPassed ? '✅ 程序判对' : hasWrong ? '⚠️ 答错待更正' : '待检验'}
               </span>
             </div>
-            <p class="text-sm text-muted mt-sm mb-0">${escapeHtml(cp.detail)}</p>
-            <div class="checkpoint-actions">
-              <button type="button" class="btn btn-soft btn-sm" data-act="hit" data-id="${escapeHtml(cp.id)}">✅ 我讲到了</button>
-              <button type="button" class="btn btn-soft btn-sm" data-act="miss" data-id="${escapeHtml(cp.id)}">❌ 漏了这一条</button>
+            <p style="font-weight:700;margin:0.5rem 0 0;">${escapeHtml(cp.quizPrompt)}</p>
+            <div class="option-grid" style="grid-template-columns:1fr;">
+              ${shuffledMap[cp.id].map((opt) => {
+                const isWrongPick = wrongs.has(opt);
+                const isCorrectPick = isPassed && opt === cp.answer;
+                const stateCls = isCorrectPick ? 'correct' : isWrongPick ? 'incorrect' : '';
+                return `<button type="button" class="option-btn ${stateCls}" data-cp-id="${escapeHtml(cp.id)}" data-opt="${escapeHtml(opt)}" ${isPassed || isWrongPick ? 'disabled' : ''} style="justify-content:flex-start;">${escapeHtml(opt)}</button>`;
+              }).join('')}
             </div>
-            ${status === 'miss' && !isPatched ? `
+            ${!isPassed && hasWrong ? `
               <div class="soft-panel warn mt-sm">
-                <p class="text-sm mb-0" style="font-weight:700;">补漏任务：先大声把下面这个关键词补说一遍，再点击装入脑海：</p>
-                <div class="row-wrap mt-sm">
-                  <button type="button" class="btn btn-danger btn-sm" data-act="patch" data-id="${escapeHtml(cp.id)}">
-                    🧩 补齐积木：「${escapeHtml(cp.missingTile || cp.label)}」— 我已补说一遍！
-                  </button>
-                </div>
+                <p class="text-sm mb-0"><strong>🚨 错啦！立即更正：</strong>${escapeHtml(cp.wrongHint)}</p>
               </div>
             ` : ''}
+            ${isPassed ? `<p class="text-sm mt-sm mb-0" style="color:#1C5E48;"><strong>巩固记忆：</strong>${escapeHtml(cp.detail)}</p>` : ''}
           </div>
         `;
       }).join('');
 
-      listEl.querySelectorAll('button[data-act]').forEach((btn) => {
+      listEl.querySelectorAll('button[data-cp-id]').forEach((btn) => {
         btn.addEventListener('click', () => {
-          const id = btn.dataset.id;
-          const act = btn.dataset.act;
+          const id = btn.dataset.cpId;
+          const opt = btn.dataset.opt;
           const cpObj = sc.checkpoints.find((c) => c.id === id);
-          if (act === 'hit') {
+          if (!cpObj || passedIds.has(id)) return;
+
+          if (opt === cpObj.answer) {
             playSuccess();
-            checks[id] = 'hit';
-          } else if (act === 'miss') {
+            passedIds.add(id);
+            progress = saveUnitProgress(unitId, {
+              stageState: { s3Recorded: recorded, s3Passed: Array.from(passedIds) },
+            });
+            showToast('✅ 程序判对！继续核查下一条');
+          } else {
             playHint();
-            checks[id] = 'miss';
-            patched.delete(id);
-            if (cpObj) {
-              recordMissedPoint(unitId, `口述漏点：${cpObj.label}`);
-            }
-          } else if (act === 'patch') {
-            playSuccess();
-            patched.add(id);
-            showToast('补漏成功！这下记牢啦～');
+            wrongState[id].add(opt);
+            recordMissedPoint(unitId, `口述核查错点：${cpObj.label}`);
+            showToast('选错啦！快看红色纠错提示马上更正并大声复述！');
           }
-          progress = saveUnitProgress(unitId, {
-            stageState: {
-              s3Recorded: recorded,
-              s3Checks: checks,
-              s3Patched: Array.from(patched),
-            },
-          });
           renderCheckpoints();
           updateCompletionUI();
         });
@@ -901,18 +922,15 @@ export function initUnitApp(unitData) {
       alreadyCompleted: recorded,
       onComplete() {
         recorded = true;
-        progress = saveUnitProgress(unitId, {
-          stageState: { s3Recorded: true },
-        });
+        progress = saveUnitProgress(unitId, { stageState: { s3Recorded: true } });
         playSuccess();
         checklistWrap.hidden = false;
-        showToast('口述解锁成功！快逐条亮灯核对吧～');
+        showToast('口述已解锁！请接受程序逐条核查～');
         checklistWrap.scrollIntoView({ behavior: 'smooth', block: 'start' });
       },
     });
 
     renderCheckpoints();
-
     finishBtn.addEventListener('click', () => {
       playBadge();
       setStageDone(3);
@@ -926,10 +944,10 @@ export function initUnitApp(unitData) {
     };
   }
 
-  // ===== 第 4 关：防敷衍破案通关（2道“糊涂侦探证词”双选抓漏 + 积木顺序拼装） =====
+  // ===== 第 4 关：防敷衍破案通关（100% 程序判对错） =====
   function renderStage4() {
     const cases = unitData.stage4Cases;
-    let doneSet = new Set(progress.stageState.s4Done || []);
+    const doneSet = new Set(progress.stageState.s4Done || []);
     let idx = Math.min(Math.max(0, progress.stageState.s4Index || 0), cases.length - 1);
 
     function renderCase() {
@@ -942,7 +960,7 @@ export function initUnitApp(unitData) {
       const selectedFlaws = new Set();
       let flawsSolved = false;
       const pool = shuffleWithIndex(c.orderedTiles);
-      const placed = []; // origIndex[]
+      const placed = [];
       let rebuildSolved = false;
 
       stageHost.innerHTML = `
@@ -956,7 +974,6 @@ export function initUnitApp(unitData) {
           </div>
 
           <div class="char-progress-dots">${dots}</div>
-
           <span class="pill brand">📌 考试原题情境</span>
           <p style="font-size:1.05rem;font-weight:700;margin:0.4rem 0 0;">${escapeHtml(c.question)}</p>
 
@@ -1036,7 +1053,6 @@ export function initUnitApp(unitData) {
         const expected = [...c.correctIndices].sort((a, b) => a - b);
         const actual = Array.from(selectedFlaws).sort((a, b) => a - b);
         const isExact = expected.length === actual.length && expected.every((v, k) => v === actual[k]);
-
         if (isExact) {
           flawsSolved = true;
           playSuccess();
@@ -1052,7 +1068,7 @@ export function initUnitApp(unitData) {
           checkFlawsBtn.hidden = true;
           flawFb.hidden = false;
           flawFb.className = 'soft-panel success mt-md';
-          flawFb.innerHTML = `<strong>🎯 火眼金睛！</strong>${escapeHtml(c.flawExplanation)}`;
+          flawFb.innerHTML = `<strong>🎯 程序判对！</strong>${escapeHtml(c.flawExplanation)}`;
           rebuildSec.hidden = false;
           renderBuilder();
         } else {
@@ -1062,8 +1078,8 @@ export function initUnitApp(unitData) {
           flawFb.className = 'soft-panel warn mt-md';
           const hitCount = actual.filter((v) => expected.includes(v)).length;
           flawFb.innerHTML = hitCount === 1
-            ? '抓对了 1 个，还有 1 个找偏啦！再把阿迷的话和题干要求对比一遍。'
-            : '还没揪出阿迷真正的痛点哦！仔细想想：他说了一堆废话，到底漏了哪两个关键得分点？';
+            ? '🚨 抓对了 1 个，还有 1 个找偏啦！再把阿迷的话和题干要求对比一遍，立刻修改重提！'
+            : '🚨 还没揪出阿迷真正的痛点哦！仔细想想他说了一堆废话到底漏了哪两个关键得分点，重选 2 项提交！';
         }
       });
 
@@ -1093,7 +1109,6 @@ export function initUnitApp(unitData) {
             renderBuilder();
           });
         });
-
         poolEl.querySelectorAll('button[data-orig]').forEach((btn) => {
           btn.addEventListener('click', () => {
             if (rebuildSolved) return;
@@ -1122,17 +1137,15 @@ export function initUnitApp(unitData) {
           clearBuildBtn.hidden = true;
           buildFb.hidden = false;
           buildFb.className = 'soft-panel success mt-md';
-          buildFb.innerHTML = `<strong>✨ 满分骨架拼好啦！</strong>请你把上面排好的这句话<strong>大声读 1 遍</strong>记在脑子里！`;
+          buildFb.innerHTML = `<strong>✨ 程序判对！满分骨架拼好啦！</strong>请把上面排好的这句话<strong>大声读 1 遍</strong>记在脑子里！`;
           nextWrap.hidden = false;
           doneSet.add(idx);
-          progress = saveUnitProgress(unitId, {
-            stageState: { s4Done: Array.from(doneSet), s4Index: idx },
-          });
+          progress = saveUnitProgress(unitId, { stageState: { s4Done: Array.from(doneSet), s4Index: idx } });
         } else {
           playHint();
           buildFb.hidden = false;
           buildFb.className = 'soft-panel warn mt-md';
-          buildFb.innerHTML = '顺序还差一点点！点上面已放错的积木可以退回，想想逻辑顺序再拼一次。';
+          buildFb.innerHTML = '🚨 顺序不对哦！点上面已放错的积木退回，按先后逻辑立即重排！';
         }
       });
 
@@ -1152,7 +1165,6 @@ export function initUnitApp(unitData) {
     renderCase();
   }
 
-  // ===== 通关勋章页 =====
   function renderVictory() {
     refreshProgress();
     const missedCount = (progress.missedChars?.length || 0) + (progress.missedPoints?.length || 0);
@@ -1161,15 +1173,14 @@ export function initUnitApp(unitData) {
     stageHost.innerHTML = `
       <article class="card victory-card">
         <div class="victory-badge" aria-hidden="true">${unitData.badgeEmoji}</div>
-        <div class="pill success">🎉 第${unitData.number}单元全部破案通关！</div>
+        <div class="pill success">🎉 第${unitData.number}单元全部通过程序验收！</div>
         <h2 style="font-size:clamp(1.45rem,3.5vw,1.9rem);color:var(--brand);margin:0.65rem 0 0.4rem;">
           恭喜获得「${escapeHtml(unitData.badgeName)}」
         </h2>
         <p class="text-muted" style="max-inline-size:52ch;margin:0 auto 1.1rem;">
-          你靠自己的认真检查、大声口述和火眼金睛抓漏，完成了 2026 新版第${unitData.number}单元全部 4 关！
-          ${missedCount > 0 ? `本次抓出 <strong>${missedCount}</strong> 个易缺漏处，已贴心收进下方“家长 1 分钟抽查卡”～` : '本次竟然实现了 <strong>零缺漏</strong>，简直是王牌金笔小侦探！'}
+          全单元 4 关全部由程序严格批改验收，每一处错字和漏点都已现场改错更正！
+          ${missedCount > 0 ? `本次抓出 <strong>${missedCount}</strong> 个易缺漏处，已收进下方“家长 1 分钟抽查卡”～` : '本次竟然实现 <strong>零失误全一次过</strong>，简直是王牌金笔小侦探！'}
         </p>
-
         <div class="row-wrap" style="justify-content:center;">
           <button type="button" class="btn btn-gold btn-lg" id="victory-parent-btn">📋 打开家长 1 分钟抽查卡</button>
           ${nextUnitNum ? `<a href="./unit${nextUnitNum}.html" class="btn btn-success btn-lg">前往第${nextUnitNum}单元 →</a>` : ''}
@@ -1181,13 +1192,8 @@ export function initUnitApp(unitData) {
     stageHost.querySelector('#victory-parent-btn').addEventListener('click', openParentDialog);
   }
 
-  // 绑定顶部按钮
-  muteBtn.addEventListener('click', () => {
-    toggleMute();
-    updateMuteUI();
-  });
+  muteBtn.addEventListener('click', () => { toggleMute(); updateMuteUI(); });
   parentCardBtn.addEventListener('click', openParentDialog);
-
   updateMuteUI();
   goToStage(activeViewStage);
 }
