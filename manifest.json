@@ -1,0 +1,19 @@
+{
+  "name": "金笔小侦探·四上语文抓漏事务所",
+  "short_name": "金笔小侦探",
+  "description": "人教版小学语文四年级上册 8 单元互动复习网页，适配 iPad + Apple Pencil 防敷衍抓漏闯关。",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#FAF6EE",
+  "theme_color": "#FAF6EE",
+  "icons": [
+    {
+      "src": "./icons/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
