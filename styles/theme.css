@@ -319,10 +319,10 @@ img, svg, video, canvas {
 /* 4关进度胶囊 */
 .stage-nav {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 0.35rem;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 0.3rem;
   margin-bottom: 1.1rem;
-  padding: 0.45rem;
+  padding: 0.4rem;
   background: var(--bg-card);
   border: 1.5px solid var(--border);
   border-radius: var(--radius-md);
@@ -333,14 +333,14 @@ img, svg, video, canvas {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 0.25rem;
-  padding: 0.45rem 0.25rem;
+  gap: 0.2rem;
+  padding: 0.45rem 0.15rem;
   border-radius: var(--radius-sm);
   border: 1.5px solid transparent;
   background: transparent;
   color: var(--text-muted);
   font-family: inherit;
-  font-size: clamp(0.76rem, 2.2vw, 0.9rem);
+  font-size: clamp(0.72rem, 2vw, 0.88rem);
   font-weight: 600;
   white-space: nowrap;
   cursor: pointer;
@@ -1208,6 +1208,156 @@ dialog[open] {
 .text-muted { color: var(--text-muted); }
 .text-sm { font-size: 0.9rem; }
 .text-center { text-align: center; }
+
+/* 第 2 关：完整词表分组默写营 */
+.pack-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+  margin: 0.65rem 0 1rem;
+}
+
+.pack-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  padding: 0.45rem 0.8rem;
+  min-block-size: 44px;
+  border-radius: var(--radius-sm);
+  border: 1.5px solid var(--border-strong);
+  background: var(--bg-paper);
+  color: var(--text-main);
+  font-family: inherit;
+  font-size: 0.86rem;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color 140ms ease-out, border-color 140ms ease-out;
+}
+
+.pack-btn.active {
+  background: var(--brand);
+  color: var(--text-inverse);
+  border-color: var(--brand);
+}
+
+.pack-btn.done:not(.active) {
+  background: var(--bg-success-soft);
+  color: #1C5E48;
+  border-color: #77B79E;
+}
+
+.pack-btn.wrong-pack:not(.active) {
+  background: var(--bg-warn-soft);
+  color: #9F2A1E;
+  border-color: #E29B92;
+}
+
+.vocab-preview-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+  gap: 0.65rem;
+  margin: 0.9rem 0;
+}
+
+.vocab-preview-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.15rem;
+  padding: 0.7rem 0.55rem;
+  border-radius: var(--radius-md);
+  border: 1.5px solid var(--border-strong);
+  background: var(--bg-paper);
+  cursor: pointer;
+  font-family: inherit;
+  transition: border-color 140ms ease-out, background-color 140ms ease-out, scale 140ms ease-out;
+}
+
+.vocab-preview-card:hover { border-color: var(--brand); background: var(--bg-accent-soft); }
+.vocab-preview-card:active { scale: 0.96; }
+.vocab-preview-word { font-family: var(--font-kai); font-size: 1.4rem; font-weight: 700; color: var(--brand); line-height: 1.25; }
+.vocab-preview-py { font-size: 0.85rem; color: var(--gold); font-weight: 600; }
+
+.dictation-pinyin {
+  font-size: clamp(1.5rem, 4vw, 2.05rem);
+  font-weight: 700;
+  color: var(--gold);
+  letter-spacing: 0.08em;
+  text-align: center;
+  margin: 0.35rem 0;
+}
+
+.dictation-input {
+  display: block;
+  inline-size: 100%;
+  min-block-size: 68px;
+  padding: 0.6rem 0.9rem;
+  border-radius: var(--radius-md);
+  border: 2.5px solid var(--brand);
+  background: #FFFDF8;
+  color: var(--text-main);
+  font-family: var(--font-kai);
+  font-size: clamp(1.5rem, 4vw, 2rem);
+  font-weight: 700;
+  letter-spacing: 0.22em;
+  text-align: center;
+}
+
+.dictation-input:focus-visible {
+  outline: 3px solid var(--gold);
+  outline-offset: 2px;
+}
+
+.dictation-input.ok {
+  border-color: var(--success);
+  background: var(--bg-success-soft);
+}
+
+.dictation-input.bad {
+  border-color: var(--danger);
+  background: var(--bg-warn-soft);
+}
+
+.diff-row {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.55rem;
+  margin: 0.65rem 0;
+}
+
+.diff-char {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  min-inline-size: 62px;
+  padding: 0.45rem 0.5rem;
+  border-radius: var(--radius-sm);
+  border: 2px solid var(--border);
+  background: var(--bg-card);
+  font-family: var(--font-kai);
+}
+
+.diff-char .dc-std { font-size: 1.75rem; font-weight: 700; line-height: 1.15; }
+.diff-char .dc-got { font-size: 0.8rem; font-family: var(--font-sans); font-weight: 600; margin-top: 0.15rem; }
+.diff-char.ok { border-color: #77B79E; background: var(--bg-success-soft); color: #1C5E48; }
+.diff-char.bad { border-color: var(--danger); background: var(--bg-warn-soft); color: var(--danger); }
+
+.mode-switch-row {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.45rem;
+  margin-top: 0.6rem;
+}
+
+.builder-chip.wrong-slot {
+  background: var(--danger);
+  color: var(--text-inverse);
+  border-color: var(--danger);
+}
 
 [hidden] {
   display: none !important;

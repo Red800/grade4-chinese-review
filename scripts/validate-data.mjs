@@ -6,8 +6,11 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const rootDir = path.resolve(__dirname, '..');
 
+import { getDistractorChars } from '../js/vocab-distractors.js';
+
 const BANNED_OLD_LESSONS = ['走月亮', '呼风唤雨的世纪', '蝴蝶的家', '梅兰芳蓄须', '西门豹治邺', '故事二则'];
 const REQUIRED_NEW_LESSONS = ['繁星', '方帽子店', '田忌赛马', '长城', '颐和园', '秦兵马俑', '王戎不取道旁李'];
+const EXPECTED_VOCAB_COUNTS = [53, 58, 49, 55, 55, 50, 56, 44];
 
 const units = [];
 for (let n = 1; n <= 8; n += 1) {
@@ -70,8 +73,25 @@ for (let n = 1; n <= 8; n += 1) {
     assert.ok(c.orderedTiles.length >= 3, `unit${n} orderedTiles 至少 3 块`);
   }
 
-  // 微休与家长抽查卡
-  assert.equal(u.microBreaks.length, 3, `unit${n} microBreaks 应为 3 组`);
+  // 完整词表校验（源自用户上传的 11 页 PDF，精确核对词数与干扰字）
+  assert.ok(Array.isArray(u.vocabList), `unit${n} 缺少 vocabList`);
+  assert.equal(u.vocabList.length, EXPECTED_VOCAB_COUNTS[n - 1], `unit${n} vocabList 词数不符`);
+  const seenW = new Set();
+  for (const item of u.vocabList) {
+    assert.ok(item.w && item.p, `unit${n} vocabList 含空项: ${JSON.stringify(item)}`);
+    assert.ok(!/\s/.test(item.w), `unit${n} 词语不应包含空白: ${item.w}`);
+    assert.ok(!seenW.has(item.w), `unit${n} 词语重复: ${item.w}`);
+    seenW.add(item.w);
+    const dist = getDistractorChars(item.w, u.vocabList, 4);
+    assert.ok(dist.length >= 3, `unit${n} 词 ${item.w} 干扰字不足 3 个`);
+    assert.equal(new Set(dist).size, dist.length, `unit${n} 词 ${item.w} 干扰字存在重复`);
+    for (const d of dist) {
+      assert.ok(!item.w.includes(d), `unit${n} 词 ${item.w} 干扰字 ${d} 与答案重叠`);
+    }
+  }
+
+  // 微休与家长抽查卡（5 关之间应有 4 组活力微休）
+  assert.equal(u.microBreaks.length, 4, `unit${n} microBreaks 应为 4 组`);
   assert.equal(u.parentCheck.length, 3, `unit${n} parentCheck 应为 3 条`);
 
   units.push(u);
@@ -117,4 +137,6 @@ for (const bannedBtn of ['一笔不差，写全啦', '抓到缺漏', '我讲到�
 }
 
 console.log('✅ 全部 8 个单元（2026新版）零自评程序判题、正字与相对路径校验 100% 通过！');
-console.log(`统计：${units.length} 单元 | ${units.length * 5} 显微镜易错字 | ${units.length * 4} 古诗文/积累排雷题 | ${units.length * 2} 综合抓漏破案题 | ${units.length * 3} 活力微休 | ${units.length * 3} 家长抽查快问`);
+const totalVocab = units.reduce((acc, u) => acc + u.vocabList.length, 0);
+assert.equal(totalVocab, 420, `总词数应为 420，实际为 ${totalVocab}`);
+console.log(`统计：${units.length} 单元 | ${totalVocab} 必默词语 | ${units.length * 5} 显微镜易错字 | ${units.length * 4} 古诗文/积累排雷题 | ${units.length * 2} 综合抓漏破案题 | ${units.length * 4} 活力微休 | ${units.length * 3} 家长抽查快问`);

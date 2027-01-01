@@ -1,25 +1,27 @@
-// 本地进度与错题存储（仅保存于当前设备浏览器 localStorage，不上传网络）
+// 本地进度与错题存储（升级 v2 适配 5 关架构与 420 词完整默写营，仅保存于当前设备浏览器）
 
-const STORAGE_KEY = 'g4_cn_detective_v1';
+const STORAGE_KEY = 'g4_cn_detective_v2';
 const MUTE_KEY = 'g4_cn_detective_muted';
 
 function defaultUnitState() {
   return {
-    currentStage: 1, // 1..4 或 5（通关）
+    currentStage: 1, // 1..5 或 6（通关）
     completedStages: [],
     badgeEarned: false,
     missedChars: [], // [{ char, word, trap }]
+    missedWords: [], // [{ w, p, wrongInput }]
+    masteredWords: [], // string[]
     missedPoints: [], // string[]
     stageState: {
       charIndex: 0,
-      charResults: {}, // { [char]: 'passed' | 'missed' }
-      s2Index: 0,
-      s2Done: [],
-      s3Recorded: false,
-      s3Checks: {}, // { [id]: 'hit' | 'miss' }
-      s3Patched: [], // id[]
-      s4Index: 0,
-      s4Done: [],
+      charResults: {},
+      s2PackIndex: 0, // 0..N-1 或 -1（错词巩固营）
+      s3Index: 0,
+      s3Done: [],
+      s4Recorded: false,
+      s4Passed: [],
+      s5Index: 0,
+      s5Done: [],
     },
     lastUpdated: null,
   };
@@ -40,7 +42,7 @@ function writeAllRaw(data) {
   try {
     window.localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
   } catch {
-    // 无痕模式或存储已满时静默忽略
+    // 忽略无痕模式异常
   }
 }
 
@@ -58,6 +60,8 @@ export function getUnitProgress(unitId) {
     ...saved,
     completedStages: Array.isArray(saved.completedStages) ? saved.completedStages : [],
     missedChars: Array.isArray(saved.missedChars) ? saved.missedChars : [],
+    missedWords: Array.isArray(saved.missedWords) ? saved.missedWords : [],
+    masteredWords: Array.isArray(saved.masteredWords) ? saved.masteredWords : [],
     missedPoints: Array.isArray(saved.missedPoints) ? saved.missedPoints : [],
     stageState: {
       ...base.stageState,
@@ -90,6 +94,29 @@ export function recordMissedChar(unitId, item) {
     ? current.missedChars.map((entry) => (entry.char === item.char ? { ...entry, ...item } : entry))
     : [...current.missedChars, item];
   return saveUnitProgress(unitId, { missedChars });
+}
+
+export function recordMissedWord(unitId, item) {
+  const current = getUnitProgress(unitId);
+  const exists = current.missedWords.some((entry) => entry.w === item.w);
+  const missedWords = exists
+    ? current.missedWords.map((entry) => (entry.w === item.w ? { ...entry, ...item } : entry))
+    : [...current.missedWords, item];
+  return saveUnitProgress(unitId, { missedWords });
+}
+
+export function removeMissedWord(unitId, word) {
+  const current = getUnitProgress(unitId);
+  const missedWords = current.missedWords.filter((entry) => entry.w !== word);
+  return saveUnitProgress(unitId, { missedWords });
+}
+
+export function recordMasteredWord(unitId, word) {
+  const current = getUnitProgress(unitId);
+  if (current.masteredWords.includes(word)) return current;
+  return saveUnitProgress(unitId, {
+    masteredWords: [...current.masteredWords, word],
+  });
 }
 
 export function recordMissedPoint(unitId, text) {
