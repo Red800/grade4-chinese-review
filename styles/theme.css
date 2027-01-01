@@ -627,6 +627,8 @@ img, svg, video, canvas {
   flex-direction: column;
   align-items: center;
   gap: 0.65rem;
+  overscroll-behavior: contain;
+  -webkit-tap-highlight-color: transparent;
 }
 
 .tianzige-frame {
@@ -643,9 +645,11 @@ img, svg, video, canvas {
   box-shadow: inset 0 0 0 1px rgb(201 59 43 / 0.2), var(--shadow-sm);
   overflow: hidden;
   touch-action: none;
+  overscroll-behavior: contain;
   user-select: none;
   -webkit-user-select: none;
   -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent;
 }
 
 .tianzige-frame.diagonal {
@@ -698,9 +702,11 @@ img, svg, video, canvas {
   background: #FFFDF8;
   overflow: hidden;
   touch-action: none;
+  overscroll-behavior: contain;
   user-select: none;
   -webkit-user-select: none;
   -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent;
 }
 
 .scratch-placeholder {
@@ -1202,6 +1208,10 @@ dialog[open] {
 .text-muted { color: var(--text-muted); }
 .text-sm { font-size: 0.9rem; }
 .text-center { text-align: center; }
+
+[hidden] {
+  display: none !important;
+}
 
 .sr-only {
   position: absolute;

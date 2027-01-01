@@ -15,7 +15,7 @@ import {
   toggleMute,
   isMuted,
 } from './sound.js';
-import { createPencilPad } from './pencil-canvas.js';
+import { createPencilPad } from './pencil-canvas.js?v=2';
 import { createVoiceRecorder } from './voice-recorder.js';
 
 const STAGE_META = [
